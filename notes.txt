@@ -1,0 +1,21 @@
+,
+    "sonarqube": {
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-e",
+        "SONARQUBE_TOKEN",
+        "-e",
+        "SONARQUBE_URL",
+        "-e",
+        "SONARQUBE_ORG",
+        "mcp/sonarqube"
+      ],
+      "env": {
+        "SONARQUBE_TOKEN": "squ_2688a671ba0a703d6b2a2a4b92329871ef3ac8ca",
+        "SONARQUBE_URL": "http://10.0.0.199:9000",
+        "SONARQUBE_ORG": ""
+      }
+    }

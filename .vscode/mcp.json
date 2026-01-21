@@ -1,0 +1,38 @@
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "sonarqube_url",
+      "description": "SonarQube server URL (e.g., https://sonarqube.example.com)",
+      "password": false
+    },
+    {
+      "type": "promptString",
+      "id": "sonarqube_token",
+      "description": "SonarQube authentication token",
+      "password": true
+    },
+    {
+      "type": "promptString",
+      "id": "sonarqube_project",
+      "description": "Default SonarQube project key (optional)",
+      "password": false
+    }
+  ],
+  "servers": {
+    "mcp-sonarqube": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "${workspaceFolder}/mcp-sonarqube.csproj"
+      ],
+      "env": {
+        "SONARQUBE_URL": "${input:sonarqube_url}",
+        "SONARQUBE_TOKEN": "${input:sonarqube_token}",
+        "SONARQUBE_PROJECT_KEY": "${input:sonarqube_project}"
+      }
+    }
+  }
+}
