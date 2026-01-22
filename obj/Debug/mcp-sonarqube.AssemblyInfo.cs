@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("mcp-sonarqube")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e95c947123bff595273ebf54134dd358c1ed3910")]
 [assembly: System.Reflection.AssemblyProductAttribute("mcp-sonarqube")]
 [assembly: System.Reflection.AssemblyTitleAttribute("mcp-sonarqube")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

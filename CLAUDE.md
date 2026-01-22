@@ -40,6 +40,31 @@ Both profiles generate self-contained single-file executables that include the .
 | `SONARQUBE_TOKEN` | Yes | Authentication token (Bearer) |
 | `SONARQUBE_PROJECT_KEY` | No | Default project key for tools |
 
+## Available Tools
+
+The MCP server exposes the following tools to AI assistants:
+
+### Quality & Analysis
+- **GetQualityGateStatus** - Check if a project passes or fails quality gate conditions. Returns status and all condition details (coverage thresholds, bug counts, etc.).
+- **GetMetrics** - Retrieve code metrics including coverage, bugs, vulnerabilities, code smells, duplications, complexity, technical debt, and quality ratings.
+- **GetServerStatus** - Get SonarQube server version and operational status.
+
+### Issues & Security
+- **GetIssues** - Search and filter issues (bugs, vulnerabilities, code smells) by severity, type, status, and rules. Returns detailed issue information including location, effort, and remediation details.
+- **GetSecurityHotspots** - List security-sensitive code that requires manual review. Filter by review status (TO_REVIEW, REVIEWED) and vulnerability probability.
+
+### Code Coverage
+- **GetFilesCoverage** - Get coverage metrics for all files in a project. Supports sorting by coverage percentage or uncovered lines to identify files needing test attention.
+- **GetLineCoverage** - View line-by-line coverage for a specific file. Shows which lines are covered, uncovered, or not coverable. Can filter to show only uncovered lines.
+
+### Source Code
+- **GetSourceCode** - Retrieve raw source code for any file in SonarQube. Supports line range filtering to fetch specific code sections.
+
+### Project Management
+- **SearchProjects** - Search and list available projects by name or key. Shows last analysis dates and project metadata.
+
+All tools support optional `projectKey` parameter that defaults to `SONARQUBE_PROJECT_KEY` environment variable when not specified.
+
 ## Architecture
 
 This is an MCP (Model Context Protocol) server that exposes SonarQube functionality as tools for AI assistants.
