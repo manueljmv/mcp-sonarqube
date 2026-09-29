@@ -19,3 +19,5 @@
         "SONARQUBE_ORG": ""
       }
     }
+
+npx @modelcontextprotocol/inspector <command>

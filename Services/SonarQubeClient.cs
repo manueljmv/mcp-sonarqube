@@ -195,6 +195,7 @@ public class SonarQubeClient
 
         if (!string.IsNullOrEmpty(qualifiers))
             queryParams.Add($"qualifiers={HttpUtility.UrlEncode(qualifiers)}");
+        
         if (!string.IsNullOrEmpty(sort))
         {
             queryParams.Add($"s={HttpUtility.UrlEncode(sort)}");
@@ -220,9 +221,9 @@ public class SonarQubeClient
             $"key={HttpUtility.UrlEncode(componentKey)}"
         };
 
-        if (from.HasValue)
+        if (from.HasValue && from.Value > 0)
             queryParams.Add($"from={from.Value}");
-        if (to.HasValue)
+        if (to.HasValue && to.Value > 0)
             queryParams.Add($"to={to.Value}");
 
         var response = await _httpClient.GetAsync(

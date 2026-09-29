@@ -8,8 +8,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Build the project
 dotnet build
 
-# Run the MCP server (requires environment variables)
+# Run the MCP server with command line arguments
+dotnet run -- --url https://sonarqube.example.com --token your-token
+
+# Or with short flags
+dotnet run -- -u https://sonarqube.example.com -t your-token -p my-project
+
+# Or using environment variables (fallback)
 SONARQUBE_URL=https://sonarqube.example.com SONARQUBE_TOKEN=your-token dotnet run
+
+# Show help
+dotnet run -- --help
 ```
 
 ## Publish (Standalone Deployment)
@@ -32,13 +41,28 @@ dotnet publish -p:PublishProfile=linux-x64 -o ./publish/linux
 
 Both profiles generate self-contained single-file executables that include the .NET runtime and don't require .NET to be installed on the target system.
 
-## Environment Variables
+## Configuration
+
+Configuration can be provided via command line arguments (priority) or environment variables (fallback).
+
+### Command Line Arguments
+
+| Argument | Short | Description |
+|----------|-------|-------------|
+| `--url <url>` | `-u` | Base URL of the SonarQube server |
+| `--token <token>` | `-t` | Authentication token (Bearer) |
+| `--project <key>` | `-p` | Default project key for tools |
+| `--help` | `-h` | Show help message |
+
+### Environment Variables
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `SONARQUBE_URL` | Yes | Base URL of the SonarQube server |
-| `SONARQUBE_TOKEN` | Yes | Authentication token (Bearer) |
+| `SONARQUBE_URL` | Yes* | Base URL of the SonarQube server |
+| `SONARQUBE_TOKEN` | Yes* | Authentication token (Bearer) |
 | `SONARQUBE_PROJECT_KEY` | No | Default project key for tools |
+
+*Required if not provided via command line arguments.
 
 ## Available Tools
 
@@ -75,9 +99,11 @@ This is an MCP (Model Context Protocol) server that exposes SonarQube functional
 
 - **SonarQubeClient** (`Services/`) - HTTP client wrapper for SonarQube Web API. Uses `IOptions<SonarQubeOptions>` for configuration and Bearer token authentication. All API methods return strongly-typed response models.
 
-- **SonarQubeTools** (`Tools/`) - MCP tool definitions. Each public method decorated with `[McpServerTool]` becomes an available tool. Tools delegate to `SonarQubeClient` and format responses as Markdown.
+- **SonarQubeTools** (`Tools/`) - MCP tool definitions. Each public method decorated with `[McpServerTool]` becomes an available tool. Tools delegate to `SonarQubeClient` and encode responses with `Toon.DotNet` (TOON format) rather than JSON or Markdown, to reduce token usage in tool results.
 
 - **SonarQubeModels** (`Models/`) - Record types mapping SonarQube API JSON responses. Uses `System.Text.Json` with `JsonPropertyName` attributes.
+
+- **SonarQubeOptions** (`Configuration/`) - Options bound via `IOptions<SonarQubeOptions>`, populated in `Program.cs` from CLI args (priority) or environment variables (fallback), then validated at startup.
 
 ### Adding New Tools
 

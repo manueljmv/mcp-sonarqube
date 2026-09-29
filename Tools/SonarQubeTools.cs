@@ -1,9 +1,8 @@
 using System.ComponentModel;
-using System.Text;
-using System.Text.Json;
 using McpSonarQube.Models;
 using McpSonarQube.Services;
 using ModelContextProtocol.Server;
+using ToonFormat;
 
 namespace McpSonarQube.Tools;
 
@@ -11,9 +10,10 @@ namespace McpSonarQube.Tools;
 public class SonarQubeTools
 {
     private readonly SonarQubeClient _client;
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    private static readonly EncodeOptions ToonOptions = new()
     {
-        WriteIndented = true
+        Indent = 2,
+        Delimiter = Constants.Delimiters.Comma
     };
 
     public SonarQubeTools(SonarQubeClient client)
@@ -30,7 +30,7 @@ public class SonarQubeTools
         var key = projectKey ?? _client.DefaultProjectKey;
         if (string.IsNullOrEmpty(key))
         {
-            return "Error: No project key provided and no default project configured. Set SONARQUBE_PROJECT_KEY or provide a projectKey parameter.";
+            return Toon.Encode(new { error = "No project key provided and no default project configured. Set SONARQUBE_PROJECT_KEY or provide a projectKey parameter." }, ToonOptions);
         }
 
         try
@@ -38,30 +38,28 @@ public class SonarQubeTools
             var result = await _client.GetQualityGateStatusAsync(key);
             if (result == null)
             {
-                return "Error: Could not retrieve quality gate status.";
+                return Toon.Encode(new { error = "Could not retrieve quality gate status." }, ToonOptions);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"## Quality Gate Status for {key}");
-            sb.AppendLine();
-            sb.AppendLine($"**Status:** {result.Status.Status}");
-            
-            if (result.Status.Conditions?.Any() == true)
+            var conditions = result.Status.Conditions?.Select(c => new
             {
-                sb.AppendLine();
-                sb.AppendLine("### Conditions:");
-                foreach (var condition in result.Status.Conditions)
-                {
-                    var icon = condition.Status == "OK" ? "✅" : "❌";
-                    sb.AppendLine($"- {icon} **{condition.MetricKey}**: {condition.ActualValue} ({condition.Comparator} {condition.ErrorThreshold}) - {condition.Status}");
-                }
-            }
+                metric = c.MetricKey,
+                status = c.Status,
+                actual = c.ActualValue,
+                threshold = c.ErrorThreshold,
+                comparator = c.Comparator
+            }).ToList();
 
-            return sb.ToString();
+            return Toon.Encode(new
+            {
+                project = key,
+                status = result.Status.Status,
+                conditions = conditions
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -86,7 +84,7 @@ public class SonarQubeTools
         var key = projectKey ?? _client.DefaultProjectKey;
         if (string.IsNullOrEmpty(key))
         {
-            return "Error: No project key provided and no default project configured.";
+            return Toon.Encode(new { error = "No project key provided and no default project configured." }, ToonOptions);
         }
 
         try
@@ -94,51 +92,48 @@ public class SonarQubeTools
             var result = await _client.GetIssuesAsync(key, severity, type, status, rules, page, Math.Min(pageSize, 100));
             if (result == null)
             {
-                return "Error: Could not retrieve issues.";
+                return Toon.Encode(new { error = "Could not retrieve issues." }, ToonOptions);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"## Issues for {key}");
-            sb.AppendLine();
-            sb.AppendLine($"**Total Issues:** {result.Total}");
-            sb.AppendLine($"**Page:** {result.Page} (showing {result.Issues.Count} of {result.Total})");
-            sb.AppendLine();
-
-            if (result.Issues.Count == 0)
+            var issues = result.Issues.Select(i => new
             {
-                sb.AppendLine("No issues found matching the criteria.");
-                return sb.ToString();
-            }
-
-            foreach (var issue in result.Issues)
-            {
-                var severityIcon = issue.Severity switch
+                key = i.Key,
+                type = i.Type,
+                severity = i.Severity,
+                status = i.Status,
+                rule = i.Rule,
+                message = i.Message,
+                component = i.Component,
+                line = i.Line,
+                effort = i.Effort,
+                debt = i.Debt,
+                author = i.Author,
+                //tags = i.Tags,
+                impactQuality = i.Impacts?.FirstOrDefault()?.SoftwareQuality ?? null,
+                impactSeverity = i.Impacts?.FirstOrDefault()?.Severity ?? null
+                /*
+                impacts = i.Impacts?.Select(imp => new
                 {
-                    "BLOCKER" => "🔴",
-                    "CRITICAL" => "🟠",
-                    "MAJOR" => "🟡",
-                    "MINOR" => "🟢",
-                    "INFO" => "ℹ️",
-                    _ => "⚪"
-                };
+                    quality = imp.SoftwareQuality,
+                    severity = imp.Severity
+                }
+                ).ToList()
+                */
+            }).ToList();
 
-                sb.AppendLine($"### {severityIcon} {issue.Type} - {issue.Severity ?? "N/A"}");
-                sb.AppendLine($"**Message:** {issue.Message}");
-                sb.AppendLine($"**Component:** {issue.Component}");
-                if (issue.Line.HasValue)
-                    sb.AppendLine($"**Line:** {issue.Line}");
-                sb.AppendLine($"**Rule:** {issue.Rule}");
-                sb.AppendLine($"**Status:** {issue.Status}");
-                if (issue.Effort != null)
-                    sb.AppendLine($"**Effort:** {issue.Effort}");
-                sb.AppendLine();
-            }
-
-            return sb.ToString();
+            return Toon.Encode(new
+            {
+                project = key,
+                total = result.Total,
+                page = result.Page,
+                pageSize = result.PageSize,
+                showing = issues.Count,
+                issues = issues
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -153,7 +148,7 @@ public class SonarQubeTools
         var key = projectKey ?? _client.DefaultProjectKey;
         if (string.IsNullOrEmpty(key))
         {
-            return "Error: No project key provided and no default project configured.";
+            return Toon.Encode(new { error = "No project key provided and no default project configured." }, ToonOptions);
         }
 
         var metricKeys = string.IsNullOrEmpty(metrics)
@@ -165,27 +160,28 @@ public class SonarQubeTools
             var result = await _client.GetMeasuresAsync(key, metricKeys);
             if (result == null)
             {
-                return "Error: Could not retrieve metrics.";
+                return Toon.Encode(new { error = "Could not retrieve metrics." }, ToonOptions);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"## Metrics for {result.Component.Name} ({result.Component.Key})");
-            sb.AppendLine();
-            sb.AppendLine("| Metric | Value |");
-            sb.AppendLine("|--------|-------|");
-
-            foreach (var measure in result.Component.Measures)
+            var metricsData = result.Component.Measures.Select(m => new
             {
-                var displayName = GetMetricDisplayName(measure.Metric);
-                var displayValue = FormatMetricValue(measure.Metric, measure.Value);
-                sb.AppendLine($"| {displayName} | {displayValue} |");
-            }
+                metric = m.Metric,
+                name = GetMetricDisplayName(m.Metric),
+                value = FormatMetricValue(m.Metric, m.Value),
+                raw = m.Value,
+                bestValue = m.BestValue
+            }).ToArray();
 
-            return sb.ToString();
+            return Toon.Encode(new
+            {
+                project = result.Component.Name,
+                key = result.Component.Key,
+                metrics = metricsData
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -204,36 +200,30 @@ public class SonarQubeTools
             var result = await _client.SearchProjectsAsync(query, page, pageSize);
             if (result == null)
             {
-                return "Error: Could not retrieve projects.";
+                return Toon.Encode(new { error = "Could not retrieve projects." }, ToonOptions);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine("## SonarQube Projects");
-            sb.AppendLine();
-            sb.AppendLine($"**Total:** {result.Paging.Total}");
-            sb.AppendLine($"**Page:** {result.Paging.PageIndex} of {(int)Math.Ceiling(result.Paging.Total / (double)result.Paging.PageSize)}");
-            sb.AppendLine();
-
-            if (result.Components.Count == 0)
+            var projects = result.Components.Select(p => new
             {
-                sb.AppendLine("No projects found.");
-                return sb.ToString();
-            }
+                key = p.Key,
+                name = p.Name,
+                qualifier = p.Qualifier,
+                visibility = p.Visibility,
+                lastAnalysisDate = p.LastAnalysisDate
+            }).ToList();
 
-            sb.AppendLine("| Project Key | Name | Last Analysis |");
-            sb.AppendLine("|-------------|------|---------------|");
-
-            foreach (var project in result.Components)
+            return Toon.Encode(new
             {
-                var lastAnalysis = project.LastAnalysisDate ?? "Never";
-                sb.AppendLine($"| {project.Key} | {project.Name} | {lastAnalysis} |");
-            }
-
-            return sb.ToString();
+                total = result.Paging.Total,
+                page = result.Paging.PageIndex,
+                pageSize = result.Paging.PageSize,
+                totalPages = (int)Math.Ceiling(result.Paging.Total / (double)result.Paging.PageSize),
+                projects = projects
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -252,7 +242,7 @@ public class SonarQubeTools
         var key = projectKey ?? _client.DefaultProjectKey;
         if (string.IsNullOrEmpty(key))
         {
-            return "Error: No project key provided and no default project configured.";
+            return Toon.Encode(new { error = "No project key provided and no default project configured." }, ToonOptions);
         }
 
         try
@@ -260,46 +250,35 @@ public class SonarQubeTools
             var result = await _client.GetSecurityHotspotsAsync(key, status, page, Math.Min(pageSize, 100));
             if (result == null)
             {
-                return "Error: Could not retrieve security hotspots.";
+                return Toon.Encode(new { error = "Could not retrieve security hotspots." }, ToonOptions);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"## Security Hotspots for {key}");
-            sb.AppendLine();
-            sb.AppendLine($"**Total:** {result.Paging.Total}");
-            sb.AppendLine($"**Page:** {result.Paging.PageIndex} (showing {result.Hotspots.Count})");
-            sb.AppendLine();
-
-            if (result.Hotspots.Count == 0)
+            var hotspots = result.Hotspots.Select(h => new
             {
-                sb.AppendLine("No security hotspots found.");
-                return sb.ToString();
-            }
+                key = h.Key,
+                securityCategory = h.SecurityCategory,
+                vulnerabilityProbability = h.VulnerabilityProbability,
+                message = h.Message,
+                component = h.Component,
+                line = h.Line,
+                status = h.Status,
+                project = h.Project,
+                creationDate = h.CreationDate,
+                updateDate = h.UpdateDate
+            }).ToList();
 
-            foreach (var hotspot in result.Hotspots)
+            return Toon.Encode(new
             {
-                var probabilityIcon = hotspot.VulnerabilityProbability switch
-                {
-                    "HIGH" => "🔴",
-                    "MEDIUM" => "🟠",
-                    "LOW" => "🟢",
-                    _ => "⚪"
-                };
-
-                sb.AppendLine($"### {probabilityIcon} {hotspot.SecurityCategory} ({hotspot.VulnerabilityProbability})");
-                sb.AppendLine($"**Message:** {hotspot.Message}");
-                sb.AppendLine($"**Component:** {hotspot.Component}");
-                if (hotspot.Line.HasValue)
-                    sb.AppendLine($"**Line:** {hotspot.Line}");
-                sb.AppendLine($"**Status:** {hotspot.Status}");
-                sb.AppendLine();
-            }
-
-            return sb.ToString();
+                project = key,
+                total = result.Paging.Total,
+                page = result.Paging.PageIndex,
+                showing = hotspots.Count,
+                hotspots = hotspots
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -312,21 +291,19 @@ public class SonarQubeTools
             var status = await _client.GetSystemStatusAsync();
             if (status == null)
             {
-                return "Error: Could not retrieve server status.";
+                return Toon.Encode(new { error = "Could not retrieve server status." }, ToonOptions);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine("## SonarQube Server Status");
-            sb.AppendLine();
-            sb.AppendLine($"**Version:** {status.Version}");
-            sb.AppendLine($"**Status:** {status.Status}");
-            sb.AppendLine($"**ID:** {status.Id}");
-
-            return sb.ToString();
+            return Toon.Encode(new
+            {
+                version = status.Version,
+                status = status.Status,
+                id = status.Id
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -345,27 +322,20 @@ public class SonarQubeTools
             var source = await _client.GetSourceCodeAsync(componentKey, fromLine, toLine);
             if (string.IsNullOrEmpty(source))
             {
-                return "Error: Could not retrieve source code or file is empty.";
+                return Toon.Encode(new { error = "Could not retrieve source code or file is empty." }, ToonOptions);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"## Source: {componentKey}");
-            if (fromLine.HasValue || toLine.HasValue)
+            return Toon.Encode(new
             {
-                var fromStr = fromLine?.ToString() ?? "1";
-                var toStr = toLine?.ToString() ?? "end";
-                sb.AppendLine($"Lines: {fromStr} - {toStr}");
-            }
-            sb.AppendLine();
-            sb.AppendLine("```");
-            sb.AppendLine(source);
-            sb.AppendLine("```");
-
-            return sb.ToString();
+                component = componentKey,
+                fromLine = fromLine,
+                toLine = toLine,
+                source = source
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -374,9 +344,7 @@ public class SonarQubeTools
     public async Task<string> GetFilesCoverage(
         [Description("The project key in SonarQube. If not provided, uses the default project from configuration.")]
         string? projectKey = null,
-        [Description("Sort by metric: coverage, uncovered_lines, lines_to_cover, line_coverage. Default: uncovered_lines")]
-        string? sortBy = "uncovered_lines",
-        [Description("Sort ascending (true) or descending (false). Default: false (worst coverage first)")]
+        [Description("Sort ascending (true) or descending (false). Default: false (alphabetical order A-Z)")]
         bool ascending = false,
         [Description("Page number (default: 1)")]
         int page = 1,
@@ -386,55 +354,49 @@ public class SonarQubeTools
         var key = projectKey ?? _client.DefaultProjectKey;
         if (string.IsNullOrEmpty(key))
         {
-            return "Error: No project key provided and no default project configured.";
+            return Toon.Encode(new { error = "No project key provided and no default project configured." }, ToonOptions);
         }
 
         var metricKeys = new[] { "coverage", "line_coverage", "branch_coverage", "uncovered_lines", "lines_to_cover", "uncovered_conditions", "conditions_to_cover" };
-        var validSortMetrics = new[] { "coverage", "uncovered_lines", "lines_to_cover", "line_coverage", "branch_coverage" };
-        var sortMetric = validSortMetrics.Contains(sortBy) ? sortBy : "uncovered_lines";
-
+        
         try
         {
-            var result = await _client.GetComponentTreeAsync(key, metricKeys, "FIL", sortMetric, ascending, page, Math.Min(pageSize, 100));
+            var result = await _client.GetComponentTreeAsync(key, metricKeys, "FIL", "name", ascending, page, Math.Min(pageSize, 100));
             if (result == null)
             {
-                return "Error: Could not retrieve files coverage.";
+                return Toon.Encode(new { error = "Could not retrieve files coverage." }, ToonOptions);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"## Files Coverage for {result.BaseComponent.Name}");
-            sb.AppendLine();
-            sb.AppendLine($"**Total Files:** {result.Paging.Total}");
-            sb.AppendLine($"**Page:** {result.Paging.PageIndex} (showing {result.Components.Count} files)");
-            sb.AppendLine($"**Sorted by:** {sortMetric} ({(ascending ? "ascending" : "descending")})");
-            sb.AppendLine();
-
-            if (result.Components.Count == 0)
+            var files = result.Components.Select(f => new
             {
-                sb.AppendLine("No files found with coverage data.");
-                return sb.ToString();
-            }
+                key = f.Key,
+                name = f.Name,
+                path = f.Path,
+                language = f.Language,
+                coverage = GetMeasureValue(f.Measures, "coverage"),
+                lineCoverage = GetMeasureValue(f.Measures, "line_coverage"),
+                branchCoverage = GetMeasureValue(f.Measures, "branch_coverage"),
+                uncoveredLines = GetMeasureValue(f.Measures, "uncovered_lines"),
+                linesToCover = GetMeasureValue(f.Measures, "lines_to_cover"),
+                uncoveredConditions = GetMeasureValue(f.Measures, "uncovered_conditions"),
+                conditionsToCover = GetMeasureValue(f.Measures, "conditions_to_cover")
+            }).ToList();
 
-            sb.AppendLine("| File | Coverage | Uncovered Lines | Lines to Cover |");
-            sb.AppendLine("|------|----------|-----------------|----------------|");
-
-            foreach (var file in result.Components)
+            return Toon.Encode(new
             {
-                var coverage = GetMeasureValue(file.Measures, "coverage");
-                var uncoveredLines = GetMeasureValue(file.Measures, "uncovered_lines");
-                var linesToCover = GetMeasureValue(file.Measures, "lines_to_cover");
-
-                var coverageDisplay = coverage != null ? $"{coverage}%" : "N/A";
-                var path = file.Path ?? file.Name;
-
-                sb.AppendLine($"| {path} | {coverageDisplay} | {uncoveredLines ?? "0"} | {linesToCover ?? "0"} |");
-            }
-
-            return sb.ToString();
+                project = result.BaseComponent.Name,
+                total = result.Paging.Total,
+                page = result.Paging.PageIndex,
+                pageSize = result.Paging.PageSize,
+                sortedBy = "name",
+                sortDirection = ascending ? "ascending" : "descending",
+                showing = files.Count,
+                files = files
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -447,79 +409,65 @@ public class SonarQubeTools
         int? fromLine = null,
         [Description("Ending line number (optional)")]
         int? toLine = null,
-        [Description("Show only uncovered lines (default: false - shows all lines)")]
-        bool onlyUncovered = false)
+        [Description("Show only uncovered lines (default: true - shows only uncovered lines)")]
+        bool onlyUncovered = true)
     {
         try
         {
             var result = await _client.GetSourceLinesAsync(componentKey, fromLine, toLine);
             if (result == null || result.Sources.Count == 0)
             {
-                return "Error: Could not retrieve source lines or file is empty.";
+                return Toon.Encode(new { error = "Could not retrieve source lines or file is empty." }, ToonOptions);
             }
-
-            var sb = new StringBuilder();
-            sb.AppendLine($"## Line Coverage: {componentKey}");
-            if (fromLine.HasValue || toLine.HasValue)
-            {
-                var fromStr = fromLine?.ToString() ?? "1";
-                var toStr = toLine?.ToString() ?? "end";
-                sb.AppendLine($"Lines: {fromStr} - {toStr}");
-            }
-            sb.AppendLine();
 
             var lines = result.Sources;
             var coverableLines = lines.Where(l => l.LineHits.HasValue).ToList();
             var coveredLines = coverableLines.Where(l => l.LineHits > 0).ToList();
             var uncoveredLines = coverableLines.Where(l => l.LineHits == 0).ToList();
 
-            sb.AppendLine("### Summary");
-            sb.AppendLine($"- **Total Lines:** {lines.Count}");
-            sb.AppendLine($"- **Coverable Lines:** {coverableLines.Count}");
-            sb.AppendLine($"- **Covered Lines:** {coveredLines.Count}");
-            sb.AppendLine($"- **Uncovered Lines:** {uncoveredLines.Count}");
-            if (coverableLines.Count > 0)
+            var filteredLines = lines.Where(l => onlyUncovered? l.LineHits == 0 : l.LineHits >= 0).Select(l => new
             {
-                var coveragePercent = (double)coveredLines.Count / coverableLines.Count * 100;
-                sb.AppendLine($"- **Line Coverage:** {coveragePercent:F1}%");
-            }
-            sb.AppendLine();
-
-            var linesToShow = onlyUncovered ? uncoveredLines : lines;
-
-            if (onlyUncovered && uncoveredLines.Count == 0)
-            {
-                sb.AppendLine("All coverable lines are covered!");
-                return sb.ToString();
-            }
-
-            sb.AppendLine(onlyUncovered ? "### Uncovered Lines" : "### Source with Coverage");
-            sb.AppendLine();
-            sb.AppendLine("```");
-
-            foreach (var line in linesToShow)
-            {
-                var coverageIndicator = line.LineHits switch
+                line = l.Line,
+                code = RemoveHtmlTags(l.Code),
+                hits = l.LineHits,
+                status = l.LineHits switch
                 {
-                    null => "   ",      // Not coverable
-                    0 => "!! ",         // Uncovered
-                    > 0 => "++ ",       // Covered
-                    _ => "   "
-                };
+                    null => "not_coverable",
+                    0 => "uncovered",
+                    > 0 => "covered",
+                    _ => "unknown"
+                },
+                conditions = l.Conditions,
+                coveredConditions = l.CoveredConditions,
+                isNew = l.IsNew
+            }).ToList();
 
-                var lineNum = line.Line.ToString().PadLeft(4);
-                sb.AppendLine($"{coverageIndicator}{lineNum} | {line.Code}");
-            }
+            /*
+            var filteredLines = onlyUncovered
+                ? linesData.Where(l => l.status == "uncovered").ToList()
+                : linesData;
+            */
 
-            sb.AppendLine("```");
-            sb.AppendLine();
-            sb.AppendLine("**Legend:** `++` = covered, `!!` = uncovered, `   ` = not coverable");
-
-            return sb.ToString();
+            return Toon.Encode(new
+            {
+                component = componentKey,
+                fromLine = fromLine,
+                toLine = toLine,
+                onlyUncovered = onlyUncovered,
+                summary = new
+                {
+                    totalLines = lines.Count,
+                    coverableLines = coverableLines.Count,
+                    coveredLines = coveredLines.Count,
+                    uncoveredLines = uncoveredLines.Count,
+                    lineCoverage = coverableLines.Count > 0 ? (double)coveredLines.Count / coverableLines.Count * 100 : 0
+                },
+                lines = filteredLines
+            }, ToonOptions);
         }
         catch (HttpRequestException ex)
         {
-            return $"Error connecting to SonarQube: {ex.Message}";
+            return Toon.Encode(new { error = $"Error connecting to SonarQube: {ex.Message}" }, ToonOptions);
         }
     }
 
@@ -578,19 +526,27 @@ public class SonarQubeTools
 
         if (totalMinutes < 60)
             return $"{totalMinutes}min";
-        
+
         var hours = totalMinutes / 60;
         var mins = totalMinutes % 60;
-        
+
         if (hours < 8)
             return mins > 0 ? $"{hours}h {mins}min" : $"{hours}h";
-        
+
         var days = hours / 8;
         hours = hours % 8;
-        
+
         if (days < 5)
             return hours > 0 ? $"{days}d {hours}h" : $"{days}d";
-        
+
         return $"{days}d";
+    }
+
+    private static string RemoveHtmlTags(string? html)
+    {
+        if (string.IsNullOrEmpty(html))
+            return string.Empty;
+
+        return System.Text.RegularExpressions.Regex.Replace(html, @"<[^>]*>", string.Empty);
     }
 }
