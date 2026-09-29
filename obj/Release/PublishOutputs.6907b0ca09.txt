@@ -1,1 +1,0 @@
-/home/manuel/projects/dotnet/mcp/mcp-sonarqube/bin/win-x64/publish/mcp-sonarqube.exe
